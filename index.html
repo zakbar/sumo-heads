@@ -190,7 +190,7 @@ function save() {
 const ranking = () => S.people.slice().sort((a, b) => b.rounds - a.rounds || b.matches - a.matches || b.kos - a.kos);
 
 /* ---------- Scene (from Top of the Year) ---------- */
-const renderer = new T.WebGLRenderer({ canvas: $('gl'), antialias: true });
+let renderer; try { renderer = new T.WebGLRenderer({ canvas: $('gl'), antialias: true }); } catch (e) { $('net').textContent = "This browser can't draw 3D. Open the game in Chrome on a laptop and cast it to the TV."; $('play').textContent = 'Not supported here'; throw e; }
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
 const scene = new T.Scene(); scene.fog = new T.Fog('#ff9a76', 40, 110);

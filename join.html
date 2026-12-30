@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sumo Heads: join</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Rubik:wght@400;600;700&display=swap">
+<style>
+:root{--ink:#12343b;--paper:#fff4df;--hot:#ff5a3c;--sun:#ffc93c;--sea:#0d4a54;--c:#cfdcdc}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--sea);color:#fff;color-scheme:light;font:17px/1.4 Rubik,system-ui,sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+section{min-height:100%;padding:calc(18px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;max-width:520px;margin:auto}
+h1{font:400 clamp(30px,10vw,44px)/1 'Bowlby One',Rubik,sans-serif;margin:0}
+p{margin:0;font-weight:600}
+button,.btn{font:700 18px/1.1 Rubik,system-ui,sans-serif;color:var(--ink);background:var(--paper);border:0;border-radius:16px;min-height:56px;padding:12px 16px;box-shadow:0 4px 0 #0004;display:flex;align-items:center;justify-content:center;text-align:center;flex:1}
+button:active{transform:translateY(3px);box-shadow:none}button:disabled{opacity:.45}
+.main{background:var(--hot)}
+.row{display:flex;gap:10px}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+input[type=text]{font:600 20px Rubik,system-ui,sans-serif;width:100%;min-height:54px;border:0;border-radius:14px;padding:8px 16px;background:#fff;color:var(--ink);user-select:text;-webkit-user-select:text}
+#view{position:relative;width:min(100%,50vh);aspect-ratio:1;margin:0 auto;border-radius:22px;overflow:hidden;background:#0a3038}
+#view video,#view canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#view video{transform:scaleX(-1)}#tc{touch-action:none}
+#ov{position:absolute;inset:0;pointer-events:none;border-radius:50%;margin:7% 17%;box-shadow:0 0 0 999px #0d4a54b3;border:5px solid var(--sun)}
+#fileBox{position:relative;display:flex}#fileBox input{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+#pad{position:fixed;inset:0;max-width:none;padding:0;gap:0}
+#top{display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px}
+#top b{font:400 22px/1 'Bowlby One',Rubik,sans-serif;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#top button{flex:none;min-height:44px;font-size:15px;padding:8px 14px}
+#pips{display:flex;gap:5px}#pips i{width:14px;height:14px;border-radius:50%;background:#fff3}#pips i.w{background:var(--sun)}
+#hit{flex:1;margin:0 12px calc(12px + env(safe-area-inset-bottom));border-radius:30px;background:var(--c);position:relative;overflow:hidden;touch-action:none;flex-direction:column;gap:12px;box-shadow:0 8px 0 #0005,inset 0 4px 0 #ffffff59}
+#hit.on{transform:translateY(6px);box-shadow:0 2px 0 #0005}
+#hit::before{content:'';position:absolute;inset:0;background:#fff;opacity:.65;transform:scaleY(var(--p,0));transform-origin:bottom}
+#hit>*{position:relative}
+#big{font:400 clamp(34px,12vw,60px)/1.05 'Bowlby One',Rubik,sans-serif;overflow-wrap:anywhere}
+#sub{font-size:19px;max-width:26ch}
+#go{margin:0 12px 12px;flex:none}
+</style>
+</head>
+<body>
+<section id="setup">
+  <h1>Your giant head</h1>
+  <label for="nm" style="font-weight:600">Name<input type="text" id="nm" maxlength="10" autocomplete="off" style="margin-top:6px"></label>
+  <div id="view"><video id="vid" playsinline muted autoplay></video><canvas id="tc" width="512" height="512" hidden></canvas><div id="ov"></div></div>
+  <p id="msg" role="status">Fit your face and hair in the oval.</p>
+  <div class="row" id="snapRow"><button id="snap" class="main" disabled>Snap</button><div id="fileBox" class="btn">Use a photo<input type="file" id="file" accept="image/*" aria-label="Use a photo"></div></div>
+  <div class="row" id="cutRow" hidden><button id="redo">Retake</button><button id="use" class="main">Use this head</button></div>
+  <button id="skip" style="flex:none">Skip, give me a silly face</button>
+</section>
+<section id="pad" hidden>
+  <div id="top"><b id="me"></b><span id="pips"></span><button id="edit">Edit</button></div>
+  <button id="hit"><span id="big">Joining…</span><span id="sub"></span></button>
+  <button id="go" class="main" hidden></button>
+</section>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="module">
+const $ = id => document.getElementById(id), KEY = 'sumo-phone-1', CHARGE = .85;
+let me = { pid: Array.from(crypto.getRandomValues(new Uint8Array(9)), b => b.toString(36).padStart(2, '0')).join(''), name: '', photo: null };
+try { me = { ...me, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(me)); } catch { } };
+const code = location.hash.slice(1).toUpperCase().replace(/[^A-Z0-9]/g, ''), dev = new URLSearchParams(location.search).get('peer');
+
+/* ---------- Selfie: live camera first, photo picker as backup ---------- */
+let stream = null, photo = null, path = [], tracing = false;
+const tc = $('tc'), tx = tc.getContext('2d'), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const guide = () => Array.from({ length: 40 }, (_, i) => { const a = i / 40 * 6.2832; return [256 + Math.cos(a) * 169, 256 + Math.sin(a) * 220]; });
+async function camOn() {
+  camOff(); $('vid').hidden = $('ov').hidden = false; tc.hidden = true; $('snapRow').hidden = false; $('cutRow').hidden = true; $('snap').disabled = true; $('msg').textContent = 'Fit your face and hair in the oval.';
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 } }, audio: false }); if ($('setup').hidden) return camOff(); $('vid').srcObject = stream; await $('vid').play(); $('snap').disabled = false; }
+  catch (e) { $('ov').hidden = true; $('msg').textContent = e?.name === 'NotAllowedError' ? 'Camera is blocked. Allow it in your browser, or tap Use a photo.' : 'No live camera here. Tap Use a photo and pick or take a selfie.'; }
+}
+function camOff() { stream?.getTracks().forEach(t => t.stop()); stream = null; }
+function take(src, w, h, mirror) {
+  photo = document.createElement('canvas'); photo.width = photo.height = 512; const s = Math.max(512 / w, 512 / h), x = photo.getContext('2d'); if (mirror) { x.translate(512, 0); x.scale(-1, 1); }
+  x.drawImage(src, (512 - w * s) / 2, (512 - h * s) / 2, w * s, h * s); camOff(); path = guide(); $('vid').hidden = $('ov').hidden = true; tc.hidden = false; $('snapRow').hidden = true; $('cutRow').hidden = false; $('msg').textContent = 'Happy with the oval? Or draw around your head yourself.'; paint();
+}
+$('snap').onclick = () => { const v = $('vid'); if (v.videoWidth) take(v, v.videoWidth, v.videoHeight, true); };
+$('file').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; $('msg').textContent = 'Opening your photo…';
+  try { const im = await createImageBitmap(f, { resizeWidth: 1024 }).catch(() => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(f); })); take(im, im.width, im.height, false); }
+  catch { $('msg').textContent = "That photo didn't open. Try another one."; } e.target.value = '';
+};
+$('redo').onclick = camOn;
+function paint() {
+  const run = () => path.forEach((p, i) => i ? tx.lineTo(...p) : tx.moveTo(...p)); tx.drawImage(photo, 0, 0); if (path.length < 2) return;
+  if (!tracing) { tx.fillStyle = '#0d4a54cc'; tx.beginPath(); tx.rect(0, 0, 512, 512); run(); tx.closePath(); tx.fill('evenodd'); }
+  tx.beginPath(); run(); if (!tracing) tx.closePath(); tx.lineWidth = 7; tx.lineJoin = tx.lineCap = 'round'; tx.strokeStyle = '#ffc93c'; tx.stroke();
+}
+const tp = e => { const r = tc.getBoundingClientRect(); return [clamp((e.clientX - r.left) / r.width * 512, 2, 510), clamp((e.clientY - r.top) / r.height * 512, 2, 510)]; };
+tc.onpointerdown = e => { tc.setPointerCapture(e.pointerId); tracing = true; path = [tp(e)]; paint(); };
+tc.onpointermove = e => { if (!tracing) return; const p = tp(e), l = path[path.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 6) { path.push(p); paint(); } };
+tc.onpointerup = tc.onpointercancel = () => { if (!tracing) return; tracing = false; const X = path.map(p => p[0]), Y = path.map(p => p[1]); if (path.length < 9 || Math.max(...X) - Math.min(...X) < 60 || Math.max(...Y) - Math.min(...Y) < 60) path = guide(); paint(); };
+function smooth(pts) {
+  const seg = pts.map((p, i) => { const q = pts[(i + 1) % pts.length]; return Math.hypot(q[0] - p[0], q[1] - p[1]); }), L = seg.reduce((a, b) => a + b, 0), n = 44, out = []; let i = 0, acc = 0;
+  for (let k = 0; k < n; k++) { const t = k / n * L; while (acc + seg[i] < t && i < pts.length - 1) acc += seg[i++]; const q = pts[(i + 1) % pts.length], f = seg[i] ? (t - acc) / seg[i] : 0; out.push([pts[i][0] + (q[0] - pts[i][0]) * f, pts[i][1] + (q[1] - pts[i][1]) * f]); }
+  return out.map((p, k) => { const a = out[(k + n - 1) % n], b = out[(k + 1) % n]; return [(a[0] + p[0] * 2 + b[0]) / 4, (a[1] + p[1] * 2 + b[1]) / 4]; });
+}
+$('use').onclick = () => {
+  const pts = smooth(path), c = document.createElement('canvas'); c.width = c.height = 320; c.getContext('2d').drawImage(photo, 0, 0, 320, 320);
+  const o = document.createElement('canvas'); o.width = o.height = 1; const ox = o.getContext('2d'), m = pts.reduce((a, p) => [a[0] + p[0] / pts.length, a[1] + p[1] / pts.length], [0, 0]); ox.drawImage(photo, m[0] - 50, m[1] - 50, 100, 100, 0, 0, 1, 1); const [r, g, b] = ox.getImageData(0, 0, 1, 1).data;
+  me.photo = { url: c.toDataURL('image/jpeg', .78), pts: pts.map(p => [+(p[0] / 512).toFixed(3), +(1 - p[1] / 512).toFixed(3)]), side: `rgb(${r},${g},${b})` }; ready();
+};
+$('skip').onclick = () => ready();
+function ready() { me.name = $('nm').value.trim() || me.name || 'Player'; me.done = true; save(); camOff(); $('setup').hidden = true; $('pad').hidden = false; $('me').textContent = me.name; awake(); if (conn?.open) hello(); else dial(); }
+function setup() { $('nm').value = me.name; $('skip').textContent = me.photo ? 'Keep my current head' : 'Skip, give me a silly face'; $('pad').hidden = true; $('setup').hidden = false; camOn(); }
+$('edit').onclick = setup;
+
+/* ---------- Link to the big screen ---------- */
+let peer = null, conn = null, retry = 0, last = {};
+const say = (a, b = '') => { $('big').textContent = a; $('sub').textContent = b; };
+const send = m => { if (conn?.open) conn.send(m); };
+const hello = () => send({ t: 'hi', pid: me.pid, name: me.name, photo: me.photo });
+const later = ms => { clearTimeout(retry); retry = setTimeout(dial, ms); };
+function dial() {
+  if (!me.done) return; if (!code) return say('No game code', 'Scan the QR code on the big screen.'); if (conn?.open) return; say('Joining…', `Game ${code}`);
+  if (!window.Peer) return say('No internet?', 'Check your connection, then reload this page.');
+  if (!peer || peer.destroyed) {
+    peer = new Peer(dev ? { host: dev.split(':')[0], port: +dev.split(':')[1], path: '/', secure: false } : {}); peer.on('open', call); peer.on('disconnected', () => { if (!peer.destroyed && !conn?.open) later(2000); });
+    peer.on('error', e => { if (e.type === 'peer-unavailable') { say('Looking for the game', 'Is Sumo Heads open on the big screen?'); later(3000); } else if (!conn?.open) { say('Reconnecting…', e.type); peer.destroy(); later(2500); } });
+  } else if (peer.disconnected) { peer.reconnect(); later(4000); } else if (peer.open) call();
+}
+function call() {
+  if (conn?.open) return; conn?.close(); const c = conn = peer.connect('sumoheads-' + code, { reliable: true });
+  c.on('open', () => { clearTimeout(retry); hello(); }); c.on('data', heard); c.on('close', () => { if (c === conn) { let_go(); say('Reconnecting…'); later(1200); } }); clearTimeout(retry); retry = setTimeout(() => { if (!c.open && c === conn) call(); }, 7000);
+}
+let lastPing = 0;
+function heard(m) {
+  if (m.t === 'p') { lastPing = Date.now(); send({ t: 'q', k: m.k }); }
+  else if (m.t === 'b') { try { navigator.vibrate?.(m.ms); } catch { } }
+  else if (m.t === 's') { last = m; document.body.style.setProperty('--c', m.c); say(m.a, m.b); $('go').hidden = !m.go; $('go').textContent = m.go || ''; $('pips').replaceChildren(...Array.from({ length: 5 }, (_, i) => Object.assign(document.createElement('i'), { className: i < m.w ? 'w' : '' }))); }
+}
+setInterval(() => { if (conn?.open && lastPing && Date.now() - lastPing > 7000) { lastPing = 0; conn.close(); } }, 1500);
+$('go').onclick = () => send({ t: 'go' });
+
+/* ---------- The one button ---------- */
+let ptr = null, t0 = 0;
+const hit = $('hit');
+hit.onpointerdown = e => { e.preventDefault(); if (ptr !== null) return; ptr = e.pointerId; try { hit.setPointerCapture(ptr); } catch { } t0 = performance.now(); hit.classList.add('on'); send({ t: 'd' }); try { navigator.vibrate?.(12); } catch { } awake(); fill(); };
+function let_go() { if (ptr === null) return; ptr = null; hit.classList.remove('on'); hit.style.setProperty('--p', 0); send({ t: 'u', h: (performance.now() - t0) / 1000 }); }
+hit.onpointerup = hit.onpointercancel = hit.onlostpointercapture = e => { if (e.pointerId === ptr) let_go(); };
+hit.oncontextmenu = e => e.preventDefault();
+function fill() { if (ptr === null) return; hit.style.setProperty('--p', last.play ? Math.min(1, (performance.now() - t0) / 1000 / CHARGE).toFixed(3) : 0); requestAnimationFrame(fill); }
+document.addEventListener('touchmove', e => { if (!$('pad').hidden || e.target === tc) e.preventDefault(); }, { passive: false });
+async function awake() { try { await navigator.wakeLock?.request('screen'); } catch { } }
+document.addEventListener('visibilitychange', () => { if (document.hidden) let_go(); else if (!$('pad').hidden) { awake(); dial(); } });
+window.__phone = { get me() { return me; }, get conn() { return conn; }, get last() { return last; } };
+if (me.done) ready(); else setup();
+</script>
+</body>
+</html>

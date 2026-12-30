@@ -4,15 +4,15 @@
 body{margin:0;min-height:100vh;background:#0d4a54;color:#fff;font:600 18px/1.4 Rubik,sans-serif;padding:32px 20px;box-sizing:border-box}main{max-width:480px;margin:auto}h1{font:400 38px/1.05 'Bowlby One',sans-serif;margin:0 0 20px}
 li{background:#0a3038;border-radius:14px;padding:14px 16px;margin:0 0 10px;list-style:none}ul{padding:0}li.ok{background:#1d7a4a}li.no{background:#b3261a}a{color:#ffc93c}</style></head>
 <body><main><h1>Will this Wi-Fi work?</h1><ul id="u"></ul><p id="v" role="status">Checking…</p><p><a id="back" href="./">Go to the game</a></p></main>
-<script src="lib/mqtt.min.js"></script><script src="net.js?v=2"></script>
+<script src="lib/mqtt.min.js"></script><script src="net.js?v=3"></script>
 <script>
 const echo = new URLSearchParams(location.search).has('echo'), t0 = performance.now(), ms = () => Math.round(performance.now() - t0);
 if (echo) partyRoom().then(r => { let n = 0; setInterval(() => r.presence({ echo: ++n }), 500); });
 else {
   back.href = './#' + location.hash.slice(1); let good = 0, met = false;
   const row = s => { const l = document.createElement('li'); l.textContent = s; u.append(l); return l; };
-  const say = () => v.textContent = met ? good > 1 ? 'All good. You can play here.' : 'You can play here. One relay is down, but one is enough.' : 'Checking…';
-  partyRelays.forEach(url => { const name = new URL(url).hostname, l = row(name + ': connecting…'), c = mqtt.connect(url, { connectTimeout: 8000, reconnectPeriod: 0 }), top = 'hpb1/check' + Math.random().toString(36).slice(2); let sent;
+  const say = () => v.textContent = met ? 'You can play here. One working relay is enough.' : 'Checking…';
+  partyRelays.forEach(url => { const name = new URL(url).hostname, l = row(name + ': connecting…'), c = partyConnect(url, { connectTimeout: 8000, reconnectPeriod: 0 }), top = 'hpb1/check' + Math.random().toString(36).slice(2); let sent;
     const fail = () => { if (!l.className) { l.className = 'no'; l.textContent = name + ': blocked or down'; } }; setTimeout(fail, 10000); c.on('error', fail); c.on('close', fail);
     c.on('connect', () => c.subscribe(top, () => { sent = performance.now(); c.publish(top, 'hi'); })); c.on('message', () => { l.className = 'ok'; l.textContent = `${name}: works, ${Math.round(performance.now() - sent)} ms there and back`; good++; c.end(); say(); }); });
   const f = document.createElement('iframe'), l = row('Two pretend phones: looking for each other…'); f.hidden = true; const q = new URLSearchParams(location.search); q.set('echo', 1); f.src = 'check.html?' + q + location.hash; document.body.append(f);

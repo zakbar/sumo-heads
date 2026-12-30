@@ -1,9 +1,10 @@
 /* Connects phones without accounts or a server of our own.
-   Every phone sends its small "presence" object through free public MQTT relays. Two relays are used at
+   Every phone sends its small "presence" object through free public MQTT relays. Several relays are used at
    once, so one going down doesn't stop the party. Everything is encrypted (AES-GCM) with a key made from
    the code after # in the link. That part of a link is never sent to any website, so the relays only see noise. */
 (() => {
-  const RELAYS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'], LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), test = LOCAL && new URLSearchParams(location.search).get('relays');
+  const RELAYS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://mqtt.eclipseprojects.io:443/mqtt', 'wss://public:public@public.cloud.shiftr.io:443'], // the last two use port 443, which strict Wi-Fi allows
+    LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), test = LOCAL && new URLSearchParams(location.search).get('relays');
   const relays = window.partyRelays = test ? test.split(',') : RELAYS, AB = 'abcdefghijkmnpqrstuvwxyz23456789', rand = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => AB[b % 32]).join('');
   const good = c => /^[a-z0-9]{12,24}$/.test(c), KEY = 'hot-potato-party'; let code = location.hash.slice(1);
   if (!good(code)) { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Date.now() - s.t < 12 * 3600e3 && good(s.c)) code = s.c; } catch { } }
@@ -11,13 +12,14 @@
   addEventListener('hashchange', () => { if (good(location.hash.slice(1)) && location.hash.slice(1) !== code) location.reload(); });
   window.partyLink = () => location.origin + location.pathname + '#' + code;
 
+  window.partyConnect = (u, o) => { const l = new URL(u), a = l.username ? { username: l.username, password: l.password } : {}; l.username = l.password = ''; return mqtt.connect(l.href, { ...o, ...a }); };
   const enc = new TextEncoder(), dec = new TextDecoder(), sha = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s)));
   async function connect() {
     const topic = 'hpb1/' + [...(await sha('topic:' + code)).slice(0, 12)].map(b => b.toString(16).padStart(2, '0')).join(''), key = await crypto.subtle.importKey('raw', await sha('key:' + code), 'AES-GCM', false, ['encrypt', 'decrypt']);
     const peer = rand(12), me = {}, peers = new Map(), onP = [], onC = []; let seq = Date.now(), sent = 0, timer = 0, up = false, busy = false, again = false;
     const list = () => [{ peer, presence: me, updatedAt: Date.now(), sameTab: true, isMe: true, kind: 'viewer', by: null, guest: false }, ...[...peers.entries()].map(([id, p]) => ({ peer: id, presence: p.d, updatedAt: p.at, sameTab: false, isMe: false, kind: 'viewer', by: null, guest: true }))];
     const tell = () => onP.forEach(f => f({ peers: list() }));
-    const clients = relays.map(u => { const c = mqtt.connect(u, { clientId: 'hpb_' + rand(16), clean: true, keepalive: 20, reconnectPeriod: 1500, connectTimeout: 8000, queueQoSZero: false, resubscribe: true }); c.on('connect', () => c.subscribe(topic, { qos: 0 }, () => { state(); send(); })); c.on('close', state); c.on('error', () => { }); c.on('message', (t, m) => hear(m)); return c; });
+    const clients = relays.map(u => { const c = partyConnect(u, { clientId: 'hpb_' + rand(16), clean: true, keepalive: 20, reconnectPeriod: 1500, connectTimeout: 8000, queueQoSZero: false, resubscribe: true }); c.on('connect', () => c.subscribe(topic, { qos: 0 }, () => { state(); send(); })); c.on('close', state); c.on('error', () => { }); c.on('message', (t, m) => hear(m)); return c; });
     function state() { const now = clients.some(c => c.connected); if (now !== up) { up = now; onC.forEach(f => f(up)); } }
     async function hear(m) {
       try {

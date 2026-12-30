@@ -65,6 +65,7 @@ h1{font-size:clamp(30px,3.4vw,46px);line-height:1}
 #join{display:flex;gap:18px;align-items:center}#qr{width:200px;height:200px;border-radius:14px;flex:none;background:#fff}
 #join ol{list-style:none;margin:0;padding:0;display:grid;gap:14px;font-size:15px;line-height:1.25}#join li{opacity:.55;transition:opacity .3s}#join li.now{opacity:1}
 #join b{display:block;font:400 20px/1.15 'Bowlby One',Rubik,sans-serif}#join li.now b{color:var(--sun)}
+#share{display:flex;gap:8px;flex:none}#url{flex:1;font:600 14px Rubik,system-ui,sans-serif;color:#fff;background:#0a3038;border:0;border-radius:12px;padding:0 12px;min-height:44px;text-overflow:ellipsis;-webkit-user-select:text;user-select:text}#share button{min-height:44px;padding:8px 14px;font-size:15px;box-shadow:none;flex:none}
 #count{font-size:22px;line-height:1.15}#net{background:var(--sun);color:var(--ink);border-radius:12px;padding:8px 12px}
 #start .row button{background:#0a3038;color:#fff;font-size:14px;padding:8px;min-height:44px;box-shadow:none}#start .row button[aria-pressed=true]{background:var(--sun);color:var(--ink)}
 #seats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
@@ -88,6 +89,7 @@ h1{font-size:clamp(30px,3.4vw,46px);line-height:1}
   <p id="tip" hidden>This is the shared screen. It works best on a laptop or TV.</p>
   <div id="join"><canvas id="qr" aria-label="QR code to join the game"></canvas>
     <ol><li id="st1"><b>Scan this</b>Every player, with their own phone</li><li id="st2"><b>Take a selfie</b>It becomes your head</li><li id="st3"><b>Press start</b>When everyone is in</li></ol></div>
+  <div id="share"><input id="url" type="text" readonly aria-label="Join link"><button id="copy">Copy link</button></div>
   <p id="net" role="status" hidden></p>
   <h2 id="count" role="status">Nobody is in yet</h2>
   <div id="seats"></div>
@@ -619,11 +621,17 @@ function moveHud() {
 /* ---------- Phones ---------- */
 let link = null, tries = 0;
 const net = t => { $('net').textContent = t; $('net').hidden = t === 'Ready'; };
-const joinUrl = () => { const u = new URL('join.html', location.href); const q = new URLSearchParams(location.search); q.set('v', '10'); u.search = q; u.hash = S.code + '.' + S.key; return u.href; };
+const joinUrl = () => { const u = new URL('join.html', location.href); const q = new URLSearchParams(location.search); q.set('v', '11'); u.search = q; u.hash = S.code + '.' + S.key; return u.href; };
 function qr() {
+  $('url').value = joinUrl();
   if (!window.qrcode) return; const q = window.qrcode(0, 'M'); q.addData(joinUrl()); q.make(); const n = q.getModuleCount(), k = 8, m = 3;
   for (const c of [$('qr'), $('qr2')]) { c.width = c.height = (n + m * 2) * k; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.width); x.fillStyle = '#12343b'; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) x.fillRect((j + m) * k, (i + m) * k, k, k); }
 }
+$('url').onfocus = $('url').onclick = () => $('url').select();
+let copyT; $('copy').onclick = async () => {
+  let ok = true; try { await navigator.clipboard.writeText(joinUrl()); } catch { $('url').select(); try { ok = document.execCommand('copy'); } catch { ok = false; } }
+  $('copy').textContent = ok ? 'Copied' : 'Press Ctrl+C'; clearTimeout(copyT); copyT = setTimeout(() => $('copy').textContent = 'Copy link', 2000);
+};
 function openGame() {
   if (!window.SumoLink) return net('The page did not load fully. Reload it.'); S.key ||= window.SumoLink.newKey(); save(); qr(); link?.stop();
   link = window.SumoLink.host({ code: S.code, key: S.key, on: {

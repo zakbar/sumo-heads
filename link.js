@@ -22,7 +22,7 @@
   function host({ code, key, on }) {
     let dead = false, peer = null, st = { direct: false, relay: 0 }; const clients = [], stop = [];
     const status = () => on.status({ ...st });
-    const wrap = c => ({ kind: 'direct', get open() { return c.open; }, send: m => c.send(m), close: () => c.close() });
+    const wrap = c => ({ kind: 'direct', get busy() { return (c.dataChannel?.bufferedAmount || 0) > 48e3; }, get open() { return c.open; }, send: m => c.send(m), close: () => c.close() });
     if (only !== 'relay' && window.Peer) (function dial() {
       if (dead) return; const p = peer = new window.Peer('sumoheads-' + code, peerOpts());
       p.on('open', () => { st.direct = true; status(); });
@@ -31,16 +31,18 @@
       p.on('error', e => { if (dead || p !== peer) return; if (e.type === 'unavailable-id') on.taken?.(); if (!p.open) { p.destroy(); setTimeout(dial, 3500); } });
     })();
     if (only !== 'direct' && window.mqtt && window.crypto?.subtle) box(key).then(bx => { if (dead) return; BROKERS.forEach(url => {
-      const cl = broker(url), conns = new Map(), rx = inOrder(); let up = false; clients.push(cl);
+      const cl = broker(url), conns = new Map(), rx = inOrder(), all = inOrder(), group = o => all(async () => cl.publish(bx.topic + '/all', await bx.lock(o))); let up = false; clients.push(cl);
       cl.on('connect', () => cl.subscribe(bx.topic + '/h', e => { if (!e && !up) { up = true; st.relay++; status(); } }));
       cl.on('close', () => { if (up) { up = false; st.relay--; status(); } });
       cl.on('message', (_, b) => rx(async () => {
         const { i, m } = await bx.open(new Uint8Array(b)); if (typeof i !== 'string' || !/^[\w-]{6,40}$/.test(i)) return; let c = conns.get(i);
-        if (!c) { if (conns.size > 60) return; const tx = inOrder(); c = { kind: 'relay', open: true, send: o => { if (c.open) tx(async () => cl.publish(bx.topic + '/' + i, await bx.lock(o))); }, close() { if (!c.open) return; c.send({ t: 'bye' }); c.open = false; conns.delete(i); on.close(c); } }; conns.set(i, c); }
+        if (!c) { if (conns.size > 60) return; const tx = inOrder(); c = { kind: 'relay', open: true, group, send: o => { if (c.open) tx(async () => cl.publish(bx.topic + '/' + i, await bx.lock(o))); }, close() { if (!c.open) return; c.send({ t: 'bye' }); c.open = false; conns.delete(i); on.close(c); } }; conns.set(i, c); }
         if (m.t === 'probe') c.send(m); else if (m.t === 'bye') { c.open = false; conns.delete(i); on.close(c); } else on.message(c, m);
       }));
     }); });
-    return { stop() { dead = true; peer?.destroy(); clients.forEach(c => c.end(true)); } };
+    return {
+      cast(m, conns, droppable) { const g = new Set(); for (const c of conns) if (c.open) { if (c.group) g.add(c.group); else if (!(droppable && c.busy)) c.send(m); } g.forEach(f => f(m)); }, // one message for everyone on a relay
+      stop() { dead = true; peer?.destroy(); clients.forEach(c => c.end(true)); } };
   }
 
   /* Phone. on: { open(kind), message(m), close(), status(text) } — picks whichever route answers first and moves to direct when it can */
@@ -62,7 +64,7 @@
     if (only !== 'direct' && key && window.mqtt && window.crypto?.subtle) box(key).then(bx => { if (dead) return; BROKERS.forEach(url => {
       const cl = broker(url), rx = inOrder(), tx = inOrder(), c = { kind: 'relay', open: false, send: m => tx(async () => cl.publish(bx.topic + '/h', await bx.lock({ i: id, m }))), close() { c.send({ t: 'bye' }); } }; clients.push(cl);
       const probe = () => { if (!dead && c.open && !best) c.send({ t: 'probe' }); }; const iv = setInterval(() => dead ? clearInterval(iv) : probe(), 2000);
-      cl.on('connect', () => cl.subscribe(bx.topic + '/' + id, e => { if (!e) { c.open = seen.relay = true; probe(); } })); cl.on('close', () => { c.open = false; lost(c); });
+      cl.on('connect', () => cl.subscribe([bx.topic + '/' + id, bx.topic + '/all'], e => { if (!e) { c.open = seen.relay = true; probe(); } })); cl.on('close', () => { c.open = false; lost(c); });
       cl.on('message', (_, b) => rx(async () => got(c, await bx.open(new Uint8Array(b)))));
     }); });
     const t0 = Date.now(), ticker = setInterval(() => { if (dead) return clearInterval(ticker); if (best) return; const s = (Date.now() - t0) / 1000; if (s < 3) return;

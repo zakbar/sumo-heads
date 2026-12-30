@@ -68,7 +68,7 @@ h1{font-size:clamp(30px,3.4vw,46px);line-height:1}
 #seats div{display:grid;justify-items:center;align-content:center;gap:4px;padding:8px 4px;background:var(--c);color:var(--ink);border-radius:14px;min-height:98px;font-weight:700;font-size:14px;text-align:center}
 #seats div.no{background:#0a3038;color:#9fc3c4}#seats img{height:52px;max-width:100%;object-fit:contain}
 #seats span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#robBtn[aria-pressed=true]{background:var(--sun)}
+#robBtn[aria-pressed=true],#localBtn[aria-pressed=true]{background:var(--sun)}
 .sheet{position:fixed;inset:0;background:#0a3038cc;display:grid;place-items:center;padding:16px;overflow-y:auto;z-index:5}
 .sheet>div{background:var(--paper);border-radius:22px;padding:22px;width:min(100%,420px);display:grid;gap:12px}
 .sheet h2{font-size:30px;line-height:1.1;overflow-wrap:anywhere}.sheet h3{margin:4px 0 0;font-size:16px}
@@ -78,7 +78,7 @@ h1{font-size:clamp(30px,3.4vw,46px);line-height:1}
 #dareBox{background:var(--sun);border-radius:18px;padding:14px;display:flex;gap:12px;align-items:center}
 #dareBox img{width:84px;height:96px;object-fit:contain}#dareBox p{font-weight:700;font-size:21px;line-height:1.25}#dareBox small{font-size:15px;font-weight:600}
 #over,#crownBox{place-items:center end;background:none;pointer-events:none;padding-right:3vw}#over>div,#crownBox>div{pointer-events:auto}
-@media (orientation:portrait){#start{inset:auto 0 0 0;width:auto;max-height:62%}#over,#crownBox{place-items:end center;padding-right:16px}}
+@media (orientation:portrait){#start{inset:auto 0 0 0;width:auto;max-height:80%;padding:16px;gap:10px}#start>p{font-size:15px}#start #qr{width:132px;height:132px}#seats div{min-height:76px}#seats img{height:38px}#play{position:static}#start .row,#start button{flex-shrink:0}#over,#crownBox{place-items:end center;padding-right:16px}}
 </style>
 <section id="start">
   <h1>Sumo Heads</h1>
@@ -86,6 +86,7 @@ h1{font-size:clamp(30px,3.4vw,46px);line-height:1}
   <div id="join"><canvas id="qr" aria-label="QR code to join the game"></canvas><div><p>Game</p><b id="code"></b><p id="net" role="status">Getting ready…</p></div></div>
   <div id="seats"></div>
   <div class="row"><button id="robBtn" aria-pressed="false">Add robot</button><button id="menuBtn2">Menu</button></div>
+  <button id="localBtn" aria-pressed="false">Play on this screen</button>
   <button class="main" id="play" disabled>Waiting for phones</button>
 </section>
 
@@ -638,10 +639,26 @@ function heard(c, m) {
   }
   const q = players.get(c.pid); if (!q || q.conn !== c) return; q.heard = Date.now(); const f = G?.f.find(f => f.id === q.id && f.human);
   if (m.t === 'q') q.rtt += (clamp((performance.now() - +m.k) / 1000, 0, 1) - q.rtt) * .3;
-  else if (m.t === 'd' && f) { f.down = f.fresh = true; if (phase === 'fight') { const a = f.ang; if (f.alive && f.dizzy <= 0) f.ang -= TUNE.spin * f.dir * Math.min(.25, q.rtt / 2 + .03); if (press(f)) f.fresh = false; else f.ang = a; } } // rewind the arrow to what the player saw
-  else if (m.t === 'u' && f) { if (f.fresh && !f.charging && f.dizzy <= 0 && phase === 'fight') f.tap = +m.h || 0; f.down = f.fresh = false; if (f.charging) { f.charge = clamp((+m.h || 0) / TUNE.chargeTime, 0, 1); letGo(f); } }
-  else if (m.t === 'go' && Date.now() - lockT > 900) { if (!$('start').hidden || phase === 'over') playMatch(); else if (phase === 'crown') $('crownDone').click(); }
+  else act(f, q, m);
+  if (m.t === 'go' && Date.now() - lockT > 900) { if (!$('start').hidden || phase === 'over') playMatch(); else if (phase === 'crown') $('crownDone').click(); }
 }
+function act(f, q, m) { // one button, from a phone or from this screen
+  if (m.t === 'd' && f) { f.down = f.fresh = true; if (phase === 'fight') { const a = f.ang; if (f.alive && f.dizzy <= 0) f.ang -= TUNE.spin * f.dir * Math.min(.25, q.rtt / 2 + .03); if (press(f)) f.fresh = false; else f.ang = a; } } // rewind the arrow to what the player saw
+  else if (m.t === 'u' && f) { if (f.fresh && !f.charging && f.dizzy <= 0 && phase === 'fight') f.tap = +m.h || 0; f.down = f.fresh = false; if (f.charging) { f.charge = clamp((+m.h || 0) / TUNE.chargeTime, 0, 1); letGo(f); } }
+}
+function setLocal(on) {
+  if (!on) players.delete('local'); else { const used = online().map(p => p.seat), seat = COLORS.findIndex((_, i) => !used.includes(i)); if (seat < 0) return; players.set('local', { id: 'local', seat, conn: null, on: true, rtt: 0, local: true }); if (!S.people.some(p => p.id === 'local')) S.people.push({ id: 'local', name: 'Me', photo: null, face: 0, rounds: 0, matches: 0, kos: 0 }); }
+  save(); seatsUi(); begin(true);
+}
+const mine = () => { const q = players.get('local'); return [q && G?.f.find(f => f.id === 'local' && f.human), q]; };
+let localDown = 0;
+const localPress = d => { const [f, q] = mine(); if (!f) return; if (d) { if (localDown) return; localDown = performance.now(); act(f, q, { t: 'd' }); } else if (localDown) { act(f, q, { t: 'u', h: (performance.now() - localDown) / 1000 }); localDown = 0; } };
+const inGame = () => $('start').hidden && $('menu').hidden && $('over').hidden && $('crownBox').hidden;
+$('gl').addEventListener('pointerdown', e => { if (inGame()) { e.preventDefault(); try { $('gl').setPointerCapture(e.pointerId); } catch { } localPress(true); } });
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => localPress(false));
+addEventListener('keydown', e => { if (e.code === 'Space' && inGame()) { e.preventDefault(); if (!e.repeat) localPress(true); } });
+addEventListener('keyup', e => { if (e.code === 'Space') localPress(false); }); addEventListener('blur', () => localPress(false));
+$('localBtn').onclick = () => setLocal(!players.has('local'));
 function gone(c) { const q = players.get(c.pid); if (!q || q.conn !== c) return; q.on = false; q.conn = null; const f = G?.f.find(f => f.id === q.id); if (f) { f.down = false; if (f.charging) letGo(f); } if (!$('start').hidden) { seatsUi(); begin(true); } }
 const tell = (q, m) => { if (q?.conn?.open) try { q.conn.send(m); } catch { } };
 const buzz = (f, ms) => { if (f.human) tell(players.get(f.id), { t: 'b', ms }); };
@@ -661,12 +678,12 @@ function tellAll() { // each phone shows its own state
   }
 }
 setInterval(tellAll, 80);
-setInterval(() => { for (const q of online()) { if (Date.now() - q.heard > 8000) { const c = q.conn; gone(c); c?.close(); } else tell(q, { t: 'p', k: performance.now() }); } }, 1500);
+setInterval(() => { for (const q of online()) { if (q.local) continue; if (Date.now() - q.heard > 8000) { const c = q.conn; gone(c); c?.close(); } else tell(q, { t: 'p', k: performance.now() }); } }, 1500);
 
 /* ---------- Lobby and menu ---------- */
 function seatsUi() {
   const l = lineup(), cards = l.map(([s, id]) => { const d = el('div', {}, faceImg(id), el('span', { textContent: who(id).name })); d.style.setProperty('--c', COLORS[s]); return d; }); while (cards.length < 4) cards.push(el('div', { className: 'no', textContent: 'Scan to join' }));
-  $('seats').replaceChildren(...cards); const n = online().length, bot = l.some(a => a[1] === ROBOT); $('play').disabled = !n; $('play').textContent = n ? 'Play' : 'Waiting for phones';
+  $('seats').replaceChildren(...cards); const n = online().length, bot = l.some(a => a[1] === ROBOT); $('play').disabled = !n; $('play').textContent = n ? 'Play' : 'Scan with a phone to start'; $('localBtn').setAttribute('aria-pressed', players.has('local')); $('localBtn').textContent = players.has('local') ? 'Playing here: hold the screen or Space' : 'No phone? Play on this screen';
   $('robBtn').setAttribute('aria-pressed', bot); $('robBtn').disabled = n < 2 || n >= MAX; $('robBtn').textContent = bot ? 'Robot is in' : 'Add robot';
 }
 $('robBtn').onclick = () => { S.bot = !S.bot; save(); seatsUi(); begin(true); };
@@ -680,7 +697,7 @@ function menuUi() {
 }
 const openMenu = () => { menuUi(); $('menu').hidden = false; };
 $('menuBtn').onclick = $('menuBtn2').onclick = openMenu; $('closeMenu').onclick = () => $('menu').hidden = true;
-$('quit').onclick = $('swap').onclick = toMenu; $('play').onclick = playMatch; $('again').onclick = playMatch; $('other').onclick = () => dare(false);
+$('quit').onclick = $('swap').onclick = toMenu; $('play').onclick = () => { document.activeElement?.blur(); playMatch(); }; $('again').onclick = playMatch; $('other').onclick = () => dare(false);
 $('allBtn').onclick = () => { S.all = !S.all; S.seen = unlocked(); save(); menuUi(); };
 $('preview').onclick = () => { audioOn(); $('menu').hidden = true; previewAt = now() + 5000; };
 $('wipe').onclick = e => { if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = 'Tap again to clear every score'; return; } S.people.forEach(p => p.rounds = p.matches = p.kos = 0); save(); menuUi(); $('wipe').textContent = 'Scores cleared'; };

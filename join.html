@@ -123,7 +123,7 @@ function dial() {
 }
 function call() {
   if (conn?.open) return; conn?.close(); const c = conn = peer.connect('sumoheads-' + code, { reliable: true });
-  c.on('open', () => { clearTimeout(retry); hello(); }); c.on('data', heard); c.on('close', () => { if (c === conn) { let_go(); say('Reconnecting…'); later(1200); } }); clearTimeout(retry); retry = setTimeout(() => { if (!c.open && c === conn) call(); }, 7000);
+  c.on('open', () => { clearTimeout(retry); hello(); }); c.on('data', heard); c.on('close', () => { if (c === conn) { let_go(); say('Reconnecting…'); later(1200); } }); clearTimeout(retry); retry = setTimeout(() => { if (!c.open && c === conn) { say("Can't reach the screen", 'Found the game, but the link is blocked. Put both on the same Wi-Fi, and turn off mobile data and VPN.'); call(); } }, 8000);
 }
 let lastPing = 0;
 function heard(m) {

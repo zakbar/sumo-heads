@@ -4,7 +4,7 @@
    the code after # in the link. That part of a link is never sent to any website, so the relays only see noise. */
 (() => {
   const RELAYS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'], LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), test = LOCAL && new URLSearchParams(location.search).get('relays');
-  const relays = test ? test.split(',') : RELAYS, AB = 'abcdefghijkmnpqrstuvwxyz23456789', rand = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => AB[b % 32]).join('');
+  const relays = window.partyRelays = test ? test.split(',') : RELAYS, AB = 'abcdefghijkmnpqrstuvwxyz23456789', rand = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => AB[b % 32]).join('');
   const good = c => /^[a-z0-9]{12,24}$/.test(c), KEY = 'hot-potato-party'; let code = location.hash.slice(1);
   if (!good(code)) { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Date.now() - s.t < 12 * 3600e3 && good(s.c)) code = s.c; } catch { } }
   if (!good(code)) code = rand(14); history.replaceState(null, '', '#' + code); try { localStorage.setItem(KEY, JSON.stringify({ c: code, t: Date.now() })); } catch { }

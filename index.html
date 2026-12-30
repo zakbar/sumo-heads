@@ -36,7 +36,7 @@ h1,h2,.big{font-family:'Bowlby One',Rubik,sans-serif;font-weight:400;margin:0}
 #pads>div>span{display:grid;gap:5px}#pads b{font:400 18px/1 'Bowlby One',Rubik,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#pads small{display:none}
 .pips{display:flex;gap:4px}.pips i{width:12px;height:12px;border-radius:50%;background:#12343b40}.pips i.w{background:var(--ink)}
 #bar{position:fixed;left:14px;right:14px;top:calc(12px + var(--st));display:flex;gap:10px;align-items:flex-start;pointer-events:none}
-#bar button{pointer-events:auto}#bar canvas{width:92px;height:92px;border-radius:10px;margin-left:auto}
+#bar button{pointer-events:auto}#bar canvas{width:136px;height:136px;border-radius:10px;margin-left:auto}
 @media (max-width:760px){#pads{flex-wrap:wrap}#pads>div{flex:1 1 40%}}
 #clock{background:#0a3038d9;color:#fff;border-radius:14px;padding:6px 12px;font-size:14px;line-height:1.25}
 #clock b{display:block;font-size:17px;font-variant-numeric:tabular-nums}
@@ -120,11 +120,13 @@ h1{font-size:clamp(30px,3.4vw,46px);line-height:1}
   <button class="main" id="crownDone">Keep playing</button>
 </div></section>
 
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="lib/peerjs.min.js?v=9"></script>
+<script src="lib/mqtt.min.js?v=9"></script>
+<script src="lib/qrcode.js?v=9"></script>
+<script src="link.js?v=9"></script>
 <script type="module">
-import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import * as C from 'https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js';
+import * as T from './lib/three.module.min.js';
+import * as C from './lib/cannon-es.js';
 
 const $ = id => document.getElementById(id);
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -182,7 +184,7 @@ const unlocked = () => S.all || afterParty() ? TWISTS.length : TWISTS.filter((_,
 const hhmm = t => { const d = new Date(t); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
 const newCode = () => Array.from({ length: 5 }, () => pickOne([...'ABCDEFGHJKMNPQRTUVWXY346789'])).join('');
-let S = { people: [], bot: true, seen: 0, all: false, crowned: 0, code: newCode() };
+let S = { people: [], bot: true, seen: 0, all: false, crowned: 0, code: newCode(), key: '' };
 try { const s = JSON.parse(localStorage.getItem(SAVE)); if (Array.isArray(s?.people)) S = { ...S, ...s }; } catch { }
 function save() {
   try { localStorage.setItem(SAVE, JSON.stringify(S)); }
@@ -607,20 +609,20 @@ function moveHud() {
 }
 
 /* ---------- Phones ---------- */
-const dev = new URLSearchParams(location.search).get('peer');
-let peer = null, tries = 0;
+let link = null, tries = 0;
 const net = t => $('net').textContent = t;
-const joinUrl = () => { const u = new URL('join.html', location.href); u.search = dev ? '?peer=' + dev : ''; u.hash = S.code; return u.href; };
+const joinUrl = () => { const u = new URL('join.html', location.href); const q = new URLSearchParams(location.search); q.set('v', '9'); u.search = q; u.hash = S.code + '.' + S.key; return u.href; };
 function qr() {
   $('code').textContent = S.code; if (!window.qrcode) return; const q = window.qrcode(0, 'M'); q.addData(joinUrl()); q.make(); const n = q.getModuleCount(), k = 8, m = 3;
   for (const c of [$('qr'), $('qr2')]) { c.width = c.height = (n + m * 2) * k; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.width); x.fillStyle = '#12343b'; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) x.fillRect((j + m) * k, (i + m) * k, k, k); }
 }
 function openGame() {
-  if (!window.Peer) return net('No internet. Check the connection and reload.'); qr(); const p = peer = new Peer('sumoheads-' + S.code, dev ? { host: dev.split(':')[0], port: +dev.split(':')[1], path: '/', secure: false } : {});
-  p.on('open', () => { tries = 0; net('Ready'); save(); }); p.on('connection', c => { c.on('data', m => { try { heard(c, m); } catch (e) { console.warn(e); } }); c.on('close', () => gone(c)); });
-  p.on('disconnected', () => { if (p === peer && !p.destroyed) setTimeout(() => { if (p === peer && p.disconnected && !p.destroyed) p.reconnect(); }, 2000); });
-  p.on('error', e => { if (p !== peer || !['unavailable-id', 'network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) return;
-    if (e.type === 'unavailable-id') { net('Reopening the game…'); if (++tries > 6) { tries = 0; S.code = newCode(); } } else net("Can't reach the join service. Retrying…"); if (!p.open || p.destroyed) { p.destroy(); setTimeout(openGame, 3000); } });
+  if (!window.SumoLink) return net('The page did not load fully. Reload it.'); S.key ||= window.SumoLink.newKey(); save(); qr(); link?.stop();
+  link = window.SumoLink.host({ code: S.code, key: S.key, on: {
+    status: s => { if (s.direct) tries = 0; net(s.direct || s.relay ? 'Ready' : 'Connecting…'); },
+    message: (c, m) => { try { heard(c, m); } catch (e) { console.warn(e); } }, close: gone,
+    taken: () => { if (++tries > 6 && !online().some(p => !p.local)) { tries = 0; S.code = newCode(); openGame(); } }
+  } });
 }
 const cleanPhoto = p => { // what a phone sends is checked before it is used
   if (!p || typeof p.url !== 'string' || p.url.length > 4e5 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.url) || !Array.isArray(p.pts) || p.pts.length < 8 || p.pts.length > 80 || !/^rgb\(\d+,\d+,\d+\)$/.test(p.side)) return null;
@@ -643,7 +645,7 @@ function heard(c, m) {
   if (m.t === 'go' && Date.now() - lockT > 900) { if (!$('start').hidden || phase === 'over') playMatch(); else if (phase === 'crown') $('crownDone').click(); }
 }
 function act(f, q, m) { // one button, from a phone or from this screen
-  if (m.t === 'd' && f) { f.down = f.fresh = true; if (phase === 'fight') { const a = f.ang; if (f.alive && f.dizzy <= 0) f.ang -= TUNE.spin * f.dir * Math.min(.25, q.rtt / 2 + .03); if (press(f)) f.fresh = false; else f.ang = a; } } // rewind the arrow to what the player saw
+  if (m.t === 'd' && f) { f.down = f.fresh = true; if (phase === 'fight') { const a = f.ang; if (f.alive && f.dizzy <= 0) f.ang -= TUNE.spin * f.dir * Math.min(.35, q.rtt / 2 + .03); if (press(f)) f.fresh = false; else f.ang = a; } } // rewind the arrow to what the player saw
   else if (m.t === 'u' && f) { if (f.fresh && !f.charging && f.dizzy <= 0 && phase === 'fight') f.tap = +m.h || 0; f.down = f.fresh = false; if (f.charging) { f.charge = clamp((+m.h || 0) / TUNE.chargeTime, 0, 1); letGo(f); } }
 }
 function setLocal(on) {
@@ -666,7 +668,8 @@ function tellAll() { // each phone shows its own state
   const lobby = !$('start').hidden; if (!G) return;
   for (const q of online()) {
     const f = lobby ? null : G.f.find(f => f.id === q.id && f.human), m = { t: 's', c: COLORS[q.seat], w: f?.wins || 0, a: '', b: '', go: '', play: false };
-    if (lobby) { m.a = "You're in"; m.b = 'Your head is on the big screen.'; m.go = 'Start the match'; }
+    if (document.hidden) { m.a = 'Screen is asleep'; m.b = 'Bring the Sumo Heads tab to the front on the big screen.'; }
+    else if (lobby) { m.a = "You're in"; m.b = 'Your head is on the big screen.'; m.go = 'Start the match'; }
     else if (phase === 'crown') { const k = G.top === q.id; m.a = k ? 'You wear the crown!' : 'Happy New Year!'; m.b = k ? 'Best head of the night.' : `The crown goes to ${who(G.top).name}.`; }
     else if (phase === 'over') { m.go = 'Rematch'; if (G.winner === f && f) { m.a = 'You win!'; m.b = 'Watch the loser do the dare.'; } else if (f && G.loser === f) { m.a = 'You lost'; m.b = 'Dare: ' + f.dare; } else { m.a = 'You survived'; m.b = 'No dare this time.'; } }
     else if (!f) { m.a = 'Get ready'; m.b = "You're in from the next round."; }
@@ -678,11 +681,11 @@ function tellAll() { // each phone shows its own state
   }
 }
 setInterval(tellAll, 80);
-setInterval(() => { for (const q of online()) { if (q.local) continue; if (Date.now() - q.heard > 8000) { const c = q.conn; gone(c); c?.close(); } else tell(q, { t: 'p', k: performance.now() }); } }, 1500);
+setInterval(() => { for (const q of online()) { if (q.local) continue; if (Date.now() - q.heard > 9000) { const c = q.conn; gone(c); c?.close(); } else tell(q, { t: 'p', k: performance.now() }); } }, 1500);
 
 /* ---------- Lobby and menu ---------- */
 function seatsUi() {
-  const l = lineup(), cards = l.map(([s, id]) => { const d = el('div', {}, faceImg(id), el('span', { textContent: who(id).name })); d.style.setProperty('--c', COLORS[s]); return d; }); while (cards.length < 4) cards.push(el('div', { className: 'no', textContent: 'Scan to join' }));
+  const l = lineup(), cards = l.map(([s, id]) => { const c = players.get(id)?.conn, d = el('div', {}, faceImg(id), el('span', { textContent: who(id).name })); if (c?.kind === 'relay') d.append(el('small', { textContent: 'via relay' })); d.style.setProperty('--c', COLORS[s]); return d; }); while (cards.length < 4) cards.push(el('div', { className: 'no', textContent: 'Scan to join' }));
   $('seats').replaceChildren(...cards); const n = online().length, bot = l.some(a => a[1] === ROBOT); $('play').disabled = !n; $('play').textContent = n ? 'Play' : 'Scan with a phone to start'; $('localBtn').setAttribute('aria-pressed', players.has('local')); $('localBtn').textContent = players.has('local') ? 'Playing here: hold the screen or Space' : 'No phone? Play on this screen';
   $('robBtn').setAttribute('aria-pressed', bot); $('robBtn').disabled = n < 2 || n >= MAX; $('robBtn').textContent = bot ? 'Robot is in' : 'Add robot';
 }

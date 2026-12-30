@@ -54,13 +54,15 @@ input[type=text]{font:600 20px Rubik,system-ui,sans-serif;width:100%;min-height:
   <button id="hit"><span id="big">Joining…</span><span id="sub"></span></button>
   <button id="go" class="main" hidden></button>
 </section>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="lib/peerjs.min.js?v=9"></script>
+<script src="lib/mqtt.min.js?v=9"></script>
+<script src="link.js?v=9"></script>
 <script type="module">
 const $ = id => document.getElementById(id), KEY = 'sumo-phone-1', CHARGE = .85;
 let me = { pid: Array.from(crypto.getRandomValues(new Uint8Array(9)), b => b.toString(36).padStart(2, '0')).join(''), name: '', photo: null };
 try { me = { ...me, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(me)); } catch { } };
-const code = location.hash.slice(1).toUpperCase().replace(/[^A-Z0-9]/g, ''), dev = new URLSearchParams(location.search).get('peer');
+const [rawCode, key] = location.hash.slice(1).split('.'), code = rawCode.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 /* ---------- Selfie: live camera first, photo picker as backup ---------- */
 let stream = null, photo = null, path = [], tracing = false;
@@ -108,22 +110,15 @@ function setup() { $('nm').value = me.name; $('skip').textContent = me.photo ? '
 $('edit').onclick = setup;
 
 /* ---------- Link to the big screen ---------- */
-let peer = null, conn = null, retry = 0, last = {};
+let conn = null, last = {};
 const say = (a, b = '') => { $('big').textContent = a; $('sub').textContent = b; };
-const send = m => { if (conn?.open) conn.send(m); };
+const send = m => conn?.send(m);
 const hello = () => send({ t: 'hi', pid: me.pid, name: me.name, photo: me.photo });
-const later = ms => { clearTimeout(retry); retry = setTimeout(dial, ms); };
+const TROUBLE = { wait: ['Joining…', `Game ${code}`], missing: ['Looking for the game', 'Is Sumo Heads open and in front on the big screen? If it is, scan its QR code again.'], blocked: ["Can't reach the screen", 'Trying other routes. Turning Wi-Fi off and on can help.'], offline: ['No connection', 'Check this phone is online, and turn off any VPN or ad blocker.'] };
 function dial() {
-  if (!me.done) return; if (!code) return say('No game code', 'Scan the QR code on the big screen.'); if (conn?.open) return; say('Joining…', `Game ${code}`);
-  if (!window.Peer) return say('No internet?', 'Check your connection, then reload this page.');
-  if (!peer || peer.destroyed) {
-    peer = new Peer(dev ? { host: dev.split(':')[0], port: +dev.split(':')[1], path: '/', secure: false } : {}); peer.on('open', call); peer.on('disconnected', () => { if (!peer.destroyed && !conn?.open) later(2000); });
-    peer.on('error', e => { if (e.type === 'peer-unavailable') { say('Looking for the game', 'Is Sumo Heads open on the big screen?'); later(3000); } else if (!conn?.open) { say('Reconnecting…', e.type); peer.destroy(); later(2500); } });
-  } else if (peer.disconnected) { peer.reconnect(); later(4000); } else if (peer.open) call();
-}
-function call() {
-  if (conn?.open) return; conn?.close(); const c = conn = peer.connect('sumoheads-' + code, { reliable: true });
-  c.on('open', () => { clearTimeout(retry); hello(); }); c.on('data', heard); c.on('close', () => { if (c === conn) { let_go(); say('Reconnecting…'); later(1200); } }); clearTimeout(retry); retry = setTimeout(() => { if (!c.open && c === conn) { say("Can't reach the screen", 'Found the game, but the link is blocked. Put both on the same Wi-Fi, and turn off mobile data and VPN.'); call(); } }, 8000);
+  if (!me.done || conn) return; if (!code) return say('No game code', 'Scan the QR code on the big screen.'); say(...TROUBLE.wait);
+  if (!window.SumoLink) return say('Page did not load', 'Check your connection, then reload.');
+  conn = window.SumoLink.phone({ code, key, on: { open: () => { lastPing = Date.now(); hello(); }, message: heard, close: () => { let_go(); say('Reconnecting…'); }, status: k => say(...TROUBLE[k]) } });
 }
 let lastPing = 0;
 function heard(m) {
@@ -131,7 +126,7 @@ function heard(m) {
   else if (m.t === 'b') { try { navigator.vibrate?.(m.ms); } catch { } }
   else if (m.t === 's') { last = m; document.body.style.setProperty('--c', m.c); say(m.a, m.b); $('go').hidden = !m.go; $('go').textContent = m.go || ''; $('pips').replaceChildren(...Array.from({ length: 5 }, (_, i) => Object.assign(document.createElement('i'), { className: i < m.w ? 'w' : '' }))); }
 }
-setInterval(() => { if (conn?.open && lastPing && Date.now() - lastPing > 7000) { lastPing = 0; conn.close(); } }, 1500);
+setInterval(() => { if (conn?.open && lastPing && Date.now() - lastPing > 9000) { lastPing = 0; conn.drop(); } }, 1500);
 $('go').onclick = () => send({ t: 'go' });
 
 /* ---------- The one button ---------- */

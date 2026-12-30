@@ -1,0 +1,15 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Sumo Heads: connection check</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0;background:#0d4a54;color:#fff;font:18px/1.45 system-ui,sans-serif;padding:20px;max-width:560px}h1{font-size:28px;margin:0 0 8px}canvas{width:220px;border-radius:12px;background:#fff;display:block;margin:14px 0}li{margin:8px 0}b{color:#ffc93c}</style></head><body>
+<h1>Connection check</h1><p id="p"></p><canvas id="q" hidden></canvas><ul id="l"></ul>
+<script src="lib/peerjs.min.js?v=9"></script><script src="lib/mqtt.min.js?v=9"></script><script src="lib/qrcode.js?v=9"></script><script src="link.js?v=9"></script>
+<script>
+const $ = i => document.getElementById(i), rows = {}, row = (k, t) => { (rows[k] ||= $('l').appendChild(document.createElement('li'))).textContent = t; };
+const [code, key] = location.hash.slice(1).split('.'), self = new URLSearchParams(location.search).has('self');
+const ping = (name, L) => { const iv = setInterval(() => L.send({ t: 'echo', k: performance.now(), n: name }), 700); return iv; };
+function phone(code, key) { const n = []; const L = SumoLink.phone({ code, key, on: { open: k => { row('st', 'Phone connected: ' + (k === 'direct' ? 'direct link (best)' : 'backup relay')); n.length = 0; }, close: () => row('st', 'Phone: link lost, retrying'), status: s => row('st', 'Phone status: ' + s), message: m => { if (m.t === 'echo') { n.push(performance.now() - m.k); if (n.length > 8) n.shift(); row('ms', 'Round trip: ' + Math.round(n.reduce((a, b) => a + b) / n.length) + ' ms'); } } } }); ping('p', L); return L; }
+if (code && key) { $('p').textContent = 'Testing this phone against the big screen…'; phone(code, key); }
+else { const c = 'CHK' + Math.random().toString(36).slice(2, 7).toUpperCase(), k = SumoLink.newKey(), who = new Set();
+  SumoLink.host({ code: c, key: k, on: { status: s => row('h', `This screen: direct service ${s.direct ? 'ready' : 'not ready'}, backup relays ready: ${s.relay}`), close: x => { who.delete(x); row('n', 'Devices connected: ' + who.size); }, message: (x, m) => { who.add(x); row('n', 'Devices connected: ' + who.size + ' (' + [...who].map(w => w.kind).join(', ') + ')'); if (m.t === 'echo') x.send(m); } } });
+  const u = new URL(location.href); u.hash = c + '.' + k; $('p').textContent = 'Scan this with a phone on the Wi-Fi you will use.'; const q = qrcode(0, 'M'); q.addData(u.href); q.make(); const n = q.getModuleCount(), cv = $('q'); cv.hidden = false; cv.width = cv.height = (n + 6) * 6; const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 9999, 9999); x.fillStyle = '#123'; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) x.fillRect((j + 3) * 6, (i + 3) * 6, 6, 6);
+  if (self) phone(c, k); }
+</script></body></html>

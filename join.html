@@ -14,6 +14,7 @@ body{background:var(--sea);color:#fff;color-scheme:light;font:17px/1.4 Rubik,sys
 section{min-height:100%;padding:calc(18px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;max-width:520px;margin:auto}
 h1{font:400 clamp(30px,10vw,44px)/1 'Bowlby One',Rubik,sans-serif;margin:0}
 p{margin:0;font-weight:600}
+#link{color:var(--sun)}#link.ok{color:#8fe3b0}
 button,.btn{font:700 18px/1.1 Rubik,system-ui,sans-serif;color:var(--ink);background:var(--paper);border:0;border-radius:16px;min-height:56px;padding:12px 16px;box-shadow:0 4px 0 #0004;display:flex;align-items:center;justify-content:center;text-align:center;flex:1}
 button:active{transform:translateY(3px);box-shadow:none}button:disabled{opacity:.45}
 .main{background:var(--hot)}
@@ -41,22 +42,23 @@ input[type=text]{font:600 20px Rubik,system-ui,sans-serif;width:100%;min-height:
 </head>
 <body>
 <section id="setup">
-  <h1>Your giant head</h1>
-  <label for="nm" style="font-weight:600">Name<input type="text" id="nm" maxlength="10" autocomplete="off" style="margin-top:6px"></label>
+  <h1>Join the game</h1>
+  <p id="link" role="status">Finding the big screen…</p>
+  <label for="nm" style="font-weight:600">1. Your name<input type="text" id="nm" maxlength="10" autocomplete="off" style="margin-top:6px"></label>
+  <p id="msg" role="status">2. Fit your face and hair in the oval.</p>
   <div id="view"><video id="vid" playsinline muted autoplay></video><canvas id="tc" width="512" height="512" hidden></canvas><div id="ov"></div></div>
-  <p id="msg" role="status">Fit your face and hair in the oval.</p>
   <div class="row" id="snapRow"><button id="snap" class="main" disabled>Snap</button><div id="fileBox" class="btn">Use a photo<input type="file" id="file" accept="image/*" aria-label="Use a photo"></div></div>
-  <div class="row" id="cutRow" hidden><button id="redo">Retake</button><button id="use" class="main">Use this head</button></div>
-  <button id="skip" style="flex:none">Skip, give me a silly face</button>
+  <div class="row" id="cutRow" hidden><button id="redo">Retake</button><button id="use" class="main">Join with this head</button></div>
+  <button id="skip" style="flex:none">Join without a selfie</button>
 </section>
 <section id="pad" hidden>
   <div id="top"><b id="me"></b><span id="pips"></span><button id="edit">Edit</button></div>
   <button id="hit"><span id="big">Joining…</span><span id="sub"></span></button>
   <button id="go" class="main" hidden></button>
 </section>
-<script src="lib/peerjs.min.js?v=9"></script>
-<script src="lib/mqtt.min.js?v=9"></script>
-<script src="link.js?v=9"></script>
+<script src="lib/peerjs.min.js?v=10"></script>
+<script src="lib/mqtt.min.js?v=10"></script>
+<script src="link.js?v=10"></script>
 <script type="module">
 const $ = id => document.getElementById(id), KEY = 'sumo-phone-1', CHARGE = .85;
 let me = { pid: Array.from(crypto.getRandomValues(new Uint8Array(9)), b => b.toString(36).padStart(2, '0')).join(''), name: '', photo: null };
@@ -69,14 +71,14 @@ let stream = null, photo = null, path = [], tracing = false;
 const tc = $('tc'), tx = tc.getContext('2d'), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const guide = () => Array.from({ length: 40 }, (_, i) => { const a = i / 40 * 6.2832; return [256 + Math.cos(a) * 169, 256 + Math.sin(a) * 220]; });
 async function camOn() {
-  camOff(); $('vid').hidden = $('ov').hidden = false; tc.hidden = true; $('snapRow').hidden = false; $('cutRow').hidden = true; $('snap').disabled = true; $('msg').textContent = 'Fit your face and hair in the oval.';
+  camOff(); $('vid').hidden = $('ov').hidden = false; tc.hidden = true; $('snapRow').hidden = false; $('cutRow').hidden = true; $('snap').disabled = true; $('msg').textContent = '2. Fit your face and hair in the oval, then snap.';
   try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 } }, audio: false }); if ($('setup').hidden) return camOff(); $('vid').srcObject = stream; await $('vid').play(); $('snap').disabled = false; }
   catch (e) { $('ov').hidden = true; $('msg').textContent = e?.name === 'NotAllowedError' ? 'Camera is blocked. Allow it in your browser, or tap Use a photo.' : 'No live camera here. Tap Use a photo and pick or take a selfie.'; }
 }
 function camOff() { stream?.getTracks().forEach(t => t.stop()); stream = null; }
 function take(src, w, h, mirror) {
   photo = document.createElement('canvas'); photo.width = photo.height = 512; const s = Math.max(512 / w, 512 / h), x = photo.getContext('2d'); if (mirror) { x.translate(512, 0); x.scale(-1, 1); }
-  x.drawImage(src, (512 - w * s) / 2, (512 - h * s) / 2, w * s, h * s); camOff(); path = guide(); $('vid').hidden = $('ov').hidden = true; tc.hidden = false; $('snapRow').hidden = true; $('cutRow').hidden = false; $('msg').textContent = 'Happy with the oval? Or draw around your head yourself.'; paint();
+  x.drawImage(src, (512 - w * s) / 2, (512 - h * s) / 2, w * s, h * s); camOff(); path = guide(); $('vid').hidden = $('ov').hidden = true; tc.hidden = false; $('snapRow').hidden = true; $('cutRow').hidden = false; $('msg').textContent = 'Happy? Tap Join. Or draw around your head yourself first.'; paint();
 }
 $('snap').onclick = () => { const v = $('vid'); if (v.videoWidth) take(v, v.videoWidth, v.videoHeight, true); };
 $('file').onchange = async e => {
@@ -105,26 +107,28 @@ $('use').onclick = () => {
   me.photo = { url: c.toDataURL('image/jpeg', .78), pts: pts.map(p => [+(p[0] / 512).toFixed(3), +(1 - p[1] / 512).toFixed(3)]), side: `rgb(${r},${g},${b})` }; ready();
 };
 $('skip').onclick = () => ready();
-function ready() { me.name = $('nm').value.trim() || me.name || 'Player'; me.done = true; save(); camOff(); $('setup').hidden = true; $('pad').hidden = false; $('me').textContent = me.name; awake(); if (conn?.open) hello(); else dial(); }
-function setup() { $('nm').value = me.name; $('skip').textContent = me.photo ? 'Keep my current head' : 'Skip, give me a silly face'; $('pad').hidden = true; $('setup').hidden = false; camOn(); }
+function ready() { me.name = $('nm').value.trim() || me.name || 'Player'; me.done = true; save(); try { sessionStorage.setItem(KEY, '1'); } catch { } camOff(); $('setup').hidden = true; $('pad').hidden = false; $('me').textContent = me.name; awake(); if (conn?.open) hello(); else dial(); say("You're in!", 'Look at the big screen.', !!conn?.open); if (!conn?.open) say('Joining…'); }
+function setup() { $('nm').value = me.name; $('skip').textContent = me.photo ? 'Join with my last selfie' : 'Join without a selfie'; $('pad').hidden = true; $('setup').hidden = false; camOn(); if (conn?.open) hello(); }
+$('nm').onchange = () => { if (conn?.open) hello(); };
 $('edit').onclick = setup;
 
 /* ---------- Link to the big screen ---------- */
 let conn = null, last = {};
-const say = (a, b = '') => { $('big').textContent = a; $('sub').textContent = b; };
+const say = (a, b = '', ok = false) => { $('big').textContent = a; $('sub').textContent = b; $('link').className = ok ? 'ok' : ''; $('link').textContent = ok ? "Connected to the big screen." : a === 'Joining…' ? 'Finding the big screen…' : `${a}. ${b}`; };
 const send = m => conn?.send(m);
-const hello = () => send({ t: 'hi', pid: me.pid, name: me.name, photo: me.photo });
+const inSetup = () => !$('setup').hidden;
+const hello = () => send(inSetup() ? { t: 'hi', pid: me.pid, setup: true, name: $('nm').value.trim() } : { t: 'hi', pid: me.pid, name: me.name, photo: me.photo });
 const TROUBLE = { wait: ['Joining…', `Game ${code}`], missing: ['Looking for the game', 'Is Sumo Heads open and in front on the big screen? If it is, scan its QR code again.'], blocked: ["Can't reach the screen", 'Trying other routes. Turning Wi-Fi off and on can help.'], offline: ['No connection', 'Check this phone is online, and turn off any VPN or ad blocker.'] };
 function dial() {
-  if (!me.done || conn) return; if (!code) return say('No game code', 'Scan the QR code on the big screen.'); say(...TROUBLE.wait);
+  if (conn) return; if (!code) return say('No game code', 'Scan the QR code on the big screen.'); say(...TROUBLE.wait);
   if (!window.SumoLink) return say('Page did not load', 'Check your connection, then reload.');
-  conn = window.SumoLink.phone({ code, key, on: { open: () => { lastPing = Date.now(); hello(); }, message: heard, close: () => { let_go(); say('Reconnecting…'); }, status: k => say(...TROUBLE[k]) } });
+  conn = window.SumoLink.phone({ code, key, on: { open: () => { lastPing = Date.now(); say('Joining…', '', true); hello(); }, message: heard, close: () => { let_go(); say('Reconnecting…'); }, status: k => say(...TROUBLE[k]) } });
 }
 let lastPing = 0;
 function heard(m) {
   if (m.t === 'p') { lastPing = Date.now(); send({ t: 'q', k: m.k }); }
   else if (m.t === 'b') { try { navigator.vibrate?.(m.ms); } catch { } }
-  else if (m.t === 's') { last = m; document.body.style.setProperty('--c', m.c); say(m.a, m.b); $('go').hidden = !m.go; $('go').textContent = m.go || ''; $('pips').replaceChildren(...Array.from({ length: 5 }, (_, i) => Object.assign(document.createElement('i'), { className: i < m.w ? 'w' : '' }))); }
+  else if (m.t === 's') { last = m; document.body.style.setProperty('--c', m.c); say(m.a, m.b, true); $('go').hidden = !m.go; $('go').textContent = m.go || ''; $('pips').replaceChildren(...Array.from({ length: 5 }, (_, i) => Object.assign(document.createElement('i'), { className: i < m.w ? 'w' : '' }))); }
 }
 setInterval(() => { if (conn?.open && lastPing && Date.now() - lastPing > 9000) { lastPing = 0; conn.drop(); } }, 1500);
 $('go').onclick = () => send({ t: 'go' });
@@ -139,9 +143,9 @@ hit.oncontextmenu = e => e.preventDefault();
 function fill() { if (ptr === null) return; hit.style.setProperty('--p', last.play ? Math.min(1, (performance.now() - t0) / 1000 / CHARGE).toFixed(3) : 0); requestAnimationFrame(fill); }
 document.addEventListener('touchmove', e => { if (!$('pad').hidden || e.target === tc) e.preventDefault(); }, { passive: false });
 async function awake() { try { await navigator.wakeLock?.request('screen'); } catch { } }
-document.addEventListener('visibilitychange', () => { if (document.hidden) let_go(); else if (!$('pad').hidden) { awake(); dial(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) let_go(); else { awake(); dial(); } });
 window.__phone = { get me() { return me; }, get conn() { return conn; }, get last() { return last; } };
-if (me.done) ready(); else setup();
+if (me.done && sessionStorage.getItem(KEY)) ready(); else setup(); dial();
 </script>
 </body>
 </html>

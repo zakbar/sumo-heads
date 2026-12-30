@@ -4,7 +4,7 @@
 body{margin:0;min-height:100vh;background:#0d4a54;color:#fff;font:600 18px/1.4 Rubik,sans-serif;padding:32px 20px;box-sizing:border-box}main{max-width:480px;margin:auto}h1{font:400 38px/1.05 'Bowlby One',sans-serif;margin:0 0 20px}
 li{background:#0a3038;border-radius:14px;padding:14px 16px;margin:0 0 10px;list-style:none}ul{padding:0}li.ok{background:#1d7a4a}li.no{background:#b3261a}a{color:#ffc93c}</style></head>
 <body><main><h1>Will this Wi-Fi work?</h1><ul id="u"></ul><p id="v" role="status">Checking…</p><p><a id="back" href="./">Go to the game</a></p></main>
-<script src="lib/mqtt.min.js"></script><script src="net.js"></script>
+<script src="lib/mqtt.min.js"></script><script src="net.js?v=2"></script>
 <script>
 const echo = new URLSearchParams(location.search).has('echo'), t0 = performance.now(), ms = () => Math.round(performance.now() - t0);
 if (echo) partyRoom().then(r => { let n = 0; setInterval(() => r.presence({ echo: ++n }), 500); });
